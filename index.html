@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <title>INSET Relevés</title>
+  <meta name="theme-color" content="#1F3864">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="INSET Relevés">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icon-192.png">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header id="bar">
+    <button id="backBtn" class="icon-btn" aria-label="Retour" hidden>&#8592;</button>
+    <div id="titleWrap">
+      <div id="brand">INSET <span>Relevés</span></div>
+      <div id="subtitle"></div>
+    </div>
+    <div id="barActions"></div>
+  </header>
+
+  <main id="screen"></main>
+
+  <div id="sheetBackdrop" hidden></div>
+  <section id="sheet" hidden></section>
+
+  <div id="recorder" hidden>
+    <video id="recPreview" playsinline muted autoplay></video>
+    <div id="recInfo"></div>
+    <div id="recControls">
+      <button id="recCancel" class="btn ghost light">Annuler</button>
+      <button id="recBtn" class="rec-btn" aria-label="Enregistrer"></button>
+      <button id="recSystem" class="btn ghost light">Caméra système</button>
+    </div>
+  </div>
+
+  <div id="lightbox" hidden></div>
+  <div id="toast" hidden></div>
+
+  <input id="camPhoto" type="file" accept="image/*" capture="environment" hidden>
+  <input id="camVideo" type="file" accept="video/*" capture="environment" hidden>
+  <input id="pdfInput" type="file" accept="application/pdf,.pdf" hidden>
+
+  <script src="lib/pdf.min.js"></script>
+  <script src="lib/pdf-lib.min.js"></script>
+  <script src="lib/jszip.min.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
