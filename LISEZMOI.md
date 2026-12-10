@@ -9,6 +9,7 @@ Fonctionne sur iPad et Android, entièrement hors ligne une fois installée.
 - Trois types de prise de vue : photo orientée (flèche réglable), photos depuis le centre (multi-clichés), vidéo (boussole enregistrée pendant le film).
 - Note écrite par point.
 - Boussole + calage du plan (sur un mur ou par le nord du plan), plan qui tourne avec la tablette.
+- Sauvegarder / Ouvrir une affaire : un fichier ZIP unique (plans, points, notes, photos) pour passer une affaire de l'iPad au PC ou inversement, via Google Drive ou Fichiers. Sert aussi de sauvegarde.
 - Export : ZIP (photos classées Niveau / Pièce + PDF annoté + tableau CSV) ou PDF annoté seul, via le menu de partage (Google Drive, Mail, Fichiers).
 
 ## Fichiers
@@ -35,3 +36,7 @@ Dans ce dossier : `python -m http.server 8000`, puis ouvrir http://localhost:800
 - Les photos restent dans la tablette tant qu'elles ne sont pas exportées : exporter avant de supprimer une affaire.
 - Les PDF scannés (images) ne contiennent pas de texte : le nom de pièce est alors à saisir.
 - La boussole peut dériver près des structures métalliques : la flèche reste toujours corrigeable.
+
+## Mettre à jour l'appli
+1. Sur GitHub, dans le dépôt inset-releves : « Add file » → « Upload files », déposer les fichiers modifiés, « Commit changes ».
+2. Sur la tablette, ouvrir l'appli avec du réseau : elle se recharge toute seule avec la nouvelle version (une ou deux ouvertures peuvent être nécessaires).

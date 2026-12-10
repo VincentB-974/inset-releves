@@ -410,7 +410,9 @@ async function showHome() {
       h('div', { class: 'grow' }, h('div', { class: 'name' }, p.name), h('div', { class: 'meta' }, `${lv.length} plan${lv.length > 1 ? 's' : ''} · ${p.counter || 0} point${(p.counter || 0) > 1 ? 's' : ''} · créée le ${fmtDate(p.createdAt)}`)),
       h('div', { style: 'font-size:26px;color:#2E75B6' }, '›')));
   }
-  const fab = h('div', { class: 'fab-row' }, h('button', { class: 'btn primary', onclick: newProject }, '+ Nouvelle affaire'));
+  const fab = h('div', { class: 'fab-row' },
+    h('button', { class: 'btn navy', onclick: pickBackup }, 'Ouvrir une affaire'),
+    h('button', { class: 'btn primary', onclick: newProject }, '+ Nouvelle affaire'));
   $('#screen').replaceChildren(list, fab);
 }
 function newProject() {
@@ -444,7 +446,8 @@ async function showProject(id) {
       h('button', { class: 'btn ghost small', onclick: (e) => { e.stopPropagation(); levelMenu(l); } }, 'Modifier')));
   }
   const fab = h('div', { class: 'fab-row' },
-    h('button', { class: 'btn navy', onclick: () => pickPdf(id) }, '+ Importer un plan PDF'),
+    h('button', { class: 'btn navy', onclick: () => pickPdf(id) }, '+ Plan PDF'),
+    h('button', { class: 'btn', onclick: () => saveBackup(p), disabled: !levels.length }, 'Sauvegarder'),
     h('button', { class: 'btn primary', onclick: () => exportProject(p), disabled: !levels.length }, 'Exporter'));
   $('#screen').replaceChildren(wrap, fab);
 }
@@ -1040,12 +1043,6 @@ async function exportProject(project) {
     const zipFile = new File([blob], `${safe(project.name)}_Releve_${stamp}.zip`, { type: 'application/zip' });
     const pdfFile = new File([pdfBytes], pdfName, { type: 'application/pdf' });
     const mb = (b) => (b.size / 1048576).toFixed(1).replace('.', ',') + ' Mo';
-    const share = async (f) => {
-      try {
-        if (navigator.canShare && navigator.canShare({ files: [f] })) await navigator.share({ files: [f], title: f.name });
-        else download(f);
-      } catch (e) { if (e.name !== 'AbortError') { toast('Partage impossible, téléchargement à la place'); download(f); } }
-    };
     openSheet(h('div', {},
       h('div', { class: 'sheet-title' }, 'Export prêt ✔'),
       h('div', { class: 'sheet-sub' }, `${data.reduce((a, d) => a + d.points.length, 0)} points · ${nMedia} médias`),
@@ -1059,10 +1056,131 @@ async function exportProject(project) {
     openSheet(h('div', {}, h('div', { class: 'sheet-title' }, 'Export impossible'), h('p', {}, e.message), h('button', { class: 'btn block', onclick: closeSheet }, 'Fermer')));
   }
 }
+async function share(f) {
+  try {
+    if (navigator.canShare && navigator.canShare({ files: [f] })) await navigator.share({ files: [f], title: f.name });
+    else download(f);
+  } catch (e) { if (e.name !== 'AbortError') { toast('Partage impossible, téléchargement à la place'); download(f); } }
+}
 function download(file) {
   const a = h('a', { href: URL.createObjectURL(file), download: file.name });
   document.body.append(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+}
+
+/* ========================================================================
+ * SAUVEGARDE / OUVERTURE D'UNE AFFAIRE (transfert entre appareils)
+ * Fichier ZIP contenant inset-releves.json + plans PDF + médias.
+ * ===================================================================== */
+const BACKUP_FORMAT = 'inset-releves-affaire';
+const extOf = (m) => (m.kind === 'video' ? (/webm/.test(m.type) ? 'webm' : /quicktime/.test(m.type) ? 'mov' : 'mp4') : /png/.test(m.type) ? 'png' : /heic/.test(m.type) ? 'heic' : 'jpg');
+
+async function saveBackup(project) {
+  openSheet(h('div', {}, h('div', { class: 'sheet-title' }, 'Sauvegarde en cours…'), h('div', { class: 'sheet-sub', id: 'bkState' }, 'Préparation')));
+  const st = (t) => { const e = $('#bkState'); if (e) e.textContent = t; };
+  try {
+    const pr = await DB.get('projects', project.id);
+    const levels = await DB.by('levels', 'projectId', pr.id);
+    const zip = new JSZip();
+    const meta = { format: BACKUP_FORMAT, version: 1, savedAt: Date.now(), project: pr, files: [], levels, points: [], media: [] };
+    const fileIds = [...new Set(levels.map((l) => l.fileId))];
+    for (const fid of fileIds) {
+      const f = await DB.get('files', fid);
+      meta.files.push({ id: f.id, name: f.name });
+      zip.file(`plans/${f.id}.pdf`, f.data);
+    }
+    for (const l of levels) {
+      for (const p of await DB.by('points', 'levelId', l.id)) {
+        meta.points.push(p);
+        for (const m of await DB.by('media', 'pointId', p.id)) {
+          const { blob, thumb, ...rest } = m;
+          rest.path = `medias/${m.id}.${extOf(m)}`;
+          zip.file(rest.path, blob);
+          if (thumb) { rest.thumbPath = `medias/${m.id}_mini.jpg`; zip.file(rest.thumbPath, thumb); }
+          meta.media.push(rest);
+        }
+      }
+    }
+    zip.file('inset-releves.json', JSON.stringify(meta));
+    const blob = await zip.generateAsync({ type: 'blob', compression: 'STORE' }, (m) => st(`Création du fichier… ${Math.round(m.percent)} %`));
+    const stamp = new Date().toISOString().slice(0, 16).replace('T', '_').replace(':', 'h');
+    const file = new File([blob], `${safe(pr.name)}_Sauvegarde_${stamp}.zip`, { type: 'application/zip' });
+    const mb = (file.size / 1048576).toFixed(1).replace('.', ',');
+    openSheet(h('div', {},
+      h('div', { class: 'sheet-title' }, 'Sauvegarde prête ✔'),
+      h('div', { class: 'sheet-sub' }, `${meta.points.length} points · ${meta.media.length} médias · ${mb} Mo`),
+      h('button', { class: 'btn primary block', onclick: () => share(file) }, 'Envoyer (Drive, Fichiers…)'),
+      h('div', { class: 'note-box', style: 'margin-top:14px' }, 'Sur l’autre appareil : écran Affaires → « Ouvrir une affaire » → choisir ce fichier. Il sert aussi de sauvegarde de sécurité.'),
+      h('button', { class: 'btn ghost block', onclick: closeSheet }, 'Fermer')));
+  } catch (e) {
+    console.error(e);
+    openSheet(h('div', {}, h('div', { class: 'sheet-title' }, 'Sauvegarde impossible'), h('p', {}, e.message), h('button', { class: 'btn block', onclick: closeSheet }, 'Fermer')));
+  }
+}
+
+function pickBackup() {
+  const inp = $('#backupInput');
+  inp.onchange = async () => {
+    const f = inp.files[0]; inp.value = '';
+    if (f) openBackup(f);
+  };
+  inp.click();
+}
+
+async function openBackup(file) {
+  openSheet(h('div', {}, h('div', { class: 'sheet-title' }, 'Ouverture de l’affaire…'), h('div', { class: 'sheet-sub' }, file.name)));
+  let zip, meta;
+  try {
+    zip = await JSZip.loadAsync(file);
+    const j = zip.file('inset-releves.json');
+    if (!j) throw new Error('Ce fichier n’est pas une sauvegarde INSET Relevés (utilisez « Sauvegarder », pas « Exporter »).');
+    meta = JSON.parse(await j.async('string'));
+    if (meta.format !== BACKUP_FORMAT) throw new Error('Format de fichier inconnu.');
+  } catch (e) {
+    return openSheet(h('div', {}, h('div', { class: 'sheet-title' }, 'Ouverture impossible'), h('p', {}, e.message), h('button', { class: 'btn block', onclick: closeSheet }, 'Fermer')));
+  }
+  const existing = await DB.get('projects', meta.project.id);
+  const info = `${meta.project.name} · ${meta.points.length} points · ${meta.media.length} médias · sauvegardée le ${fmtDate(meta.savedAt)}`;
+  if (!existing) return doRestore(zip, meta, 'replace');
+  openSheet(h('div', {},
+    h('div', { class: 'sheet-title' }, 'Cette affaire existe déjà sur cet appareil'),
+    h('div', { class: 'sheet-sub' }, info),
+    h('div', { class: 'choices' },
+      h('button', { class: 'choice oriented', onclick: () => doRestore(zip, meta, 'replace') }, h('span', { class: 'ic' }, '🔄'), h('span', {}, h('b', {}, 'Remplacer par la sauvegarde'), h('small', {}, 'La version de cet appareil est supprimée'))),
+      h('button', { class: 'choice center', onclick: () => doRestore(zip, meta, 'copy') }, h('span', { class: 'ic' }, '➕'), h('span', {}, h('b', {}, 'Garder les deux'), h('small', {}, 'La sauvegarde est ajoutée comme une nouvelle affaire')))),
+    h('button', { class: 'btn ghost block', style: 'margin-top:12px', onclick: closeSheet }, 'Annuler')));
+}
+
+async function doRestore(zip, meta, mode) {
+  openSheet(h('div', {}, h('div', { class: 'sheet-title' }, 'Import en cours…'), h('div', { class: 'sheet-sub', id: 'rsState' }, '')));
+  const st = (t) => { const e = $('#rsState'); if (e) e.textContent = t; };
+  try {
+    const ids = new Map();
+    const id = (old) => { if (mode !== 'copy') return old; if (!ids.has(old)) ids.set(old, uid()); return ids.get(old); };
+    if (mode === 'replace') { const ex = await DB.get('projects', meta.project.id); if (ex) await deleteProject(ex); }
+    const pr = { ...meta.project, id: id(meta.project.id) };
+    if (mode === 'copy') pr.name += ' (copie)';
+    await DB.put('projects', pr);
+    for (const f of meta.files) {
+      st('Plans…');
+      const data = await zip.file(`plans/${f.id}.pdf`).async('arraybuffer');
+      await DB.put('files', { id: id(f.id), name: f.name, data });
+    }
+    for (const l of meta.levels) await DB.put('levels', { ...l, id: id(l.id), projectId: pr.id, fileId: id(l.fileId) });
+    for (const p of meta.points) await DB.put('points', { ...p, id: id(p.id), levelId: id(p.levelId), projectId: pr.id });
+    let n = 0;
+    for (const m of meta.media) {
+      st(`Médias ${++n} / ${meta.media.length}`);
+      const { path, thumbPath, ...rest } = m;
+      const blob = new Blob([await zip.file(path).async('arraybuffer')], { type: m.type });
+      const thumb = thumbPath && zip.file(thumbPath) ? new Blob([await zip.file(thumbPath).async('arraybuffer')], { type: 'image/jpeg' }) : null;
+      await DB.put('media', { ...rest, id: id(m.id), pointId: id(m.pointId), blob, thumb });
+    }
+    closeSheet(); toast('Affaire ouverte ✔'); showProject(pr.id);
+  } catch (e) {
+    console.error(e);
+    openSheet(h('div', {}, h('div', { class: 'sheet-title' }, 'Import impossible'), h('p', {}, e.message), h('button', { class: 'btn block', onclick: closeSheet }, 'Fermer')));
+  }
 }
 
 /* ---------- Démarrage ---------- */
@@ -1070,7 +1188,12 @@ function download(file) {
   try {
     await DB.open();
     if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
-    if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').catch((e) => console.warn('SW', e));
+    if ('serviceWorker' in navigator && location.protocol !== 'file:') {
+      const hadController = !!navigator.serviceWorker.controller;
+      navigator.serviceWorker.register('sw.js').catch((e) => console.warn('SW', e));
+      // Nouvelle version installée : on recharge une fois pour l'utiliser
+      navigator.serviceWorker.addEventListener('controllerchange', () => { if (hadController) location.reload(); });
+    }
     showHome();
   } catch (e) {
     $('#screen').replaceChildren(h('div', { class: 'wrap' }, h('h2', {}, 'Erreur au démarrage'), h('p', {}, e.message)));
