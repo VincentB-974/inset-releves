@@ -17,6 +17,7 @@ on:
       - 'style.css'
       - 'lib/**'
       - 'icon-512.png'
+      - 'logo-inset.png'
       - 'package.json'
       - 'capacitor.config.json'
       - '.github/workflows/android.yml'
@@ -75,7 +76,7 @@ jobs:
       - name: Préparer les fichiers de l'appli
         run: |
           rm -rf www && mkdir www
-          cp index.html app.js style.css manifest.webmanifest icon.svg icon-192.png icon-512.png www/
+          cp index.html app.js style.css manifest.webmanifest icon-192.png icon-512.png logo-inset.png www/
           cp -r lib www/
 
       - name: Créer le projet Android
@@ -91,7 +92,7 @@ jobs:
           sed -i "s/versionName \"[^\"]*\"/versionName \"$VER\"/" $G
           grep -n "versionCode\|versionName" $G
           grep -n "permission\|uses-feature" $M
-          # Icône provisoire : on remplace celles de Capacitor par icon-512.png
+          # Icône INSET : on remplace celles de Capacitor par icon-512.png
           rm -rf android/app/src/main/res/mipmap-anydpi-v26
           for d in android/app/src/main/res/mipmap-*dpi; do
             cp icon-512.png "$d/ic_launcher.png"

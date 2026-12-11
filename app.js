@@ -404,7 +404,7 @@ function leave() { if (app.cleanup) { app.cleanup(); app.cleanup = null; } close
 /* --- Accueil : liste des affaires --- */
 async function showHome() {
   leave();
-  setBar('Relevés photo sur plan — v1.2.0', null);
+  setBar('Relevés photo sur plan — v1.3.0', null);
   const projects = (await DB.all('projects')).sort((a, b) => b.createdAt - a.createdAt);
   const list = h('div', { class: 'wrap' }, h('h2', {}, 'Affaires'));
   if (!projects.length) list.append(h('div', { class: 'empty' }, h('div', { style: 'font-size:46px' }, '📐'), h('p', {}, 'Aucune affaire pour l’instant.'), h('p', { class: 'muted' }, 'Créez une affaire, importez le plan PDF de l’architecte, puis touchez les pièces pour faire vos photos.')));

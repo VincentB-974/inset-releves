@@ -34,6 +34,8 @@ button { font: inherit; cursor: pointer; }
 #titleWrap { flex: 1; min-width: 0; }
 #brand { font-weight: 700; font-size: 20px; letter-spacing: .5px; }
 #brand span { font-weight: 400; color: #C9D6EA; }
+#brand { display: flex; align-items: center; gap: 8px; line-height: 1; }
+#brand img { height: 30px; width: auto; background: #fff; border-radius: 6px; padding: 3px 6px; box-sizing: content-box; display: block; }
 #subtitle { font-size: 14px; color: #C9D6EA; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #barActions { display: flex; gap: 8px; }
 .icon-btn {
@@ -160,6 +162,7 @@ h2 { color: var(--navy); font-size: 21px; margin: 6px 0 14px; }
 @media (max-width: 480px) {
   #bar { padding: calc(6px + var(--safe-t)) 10px 6px; min-height: 54px; gap: 8px; }
   #brand { font-size: 18px; }
+  #brand img { height: 24px; padding: 2px 5px; }
   #subtitle { font-size: 13px; }
   .icon-btn, .bar-btn { min-width: 42px; height: 42px; }
   .wrap { padding: 14px 12px 110px; }
@@ -192,6 +195,7 @@ h2 { color: var(--navy); font-size: 21px; margin: 6px 0 14px; }
 @media (max-height: 500px) and (orientation: landscape) {
   #bar { padding: calc(4px + var(--safe-t)) 12px 4px; min-height: 46px; border-bottom-width: 3px; }
   #brand { font-size: 17px; }
+  #brand img { height: 20px; padding: 2px 5px; }
   #subtitle { font-size: 12px; }
   .icon-btn, .bar-btn { min-width: 40px; height: 38px; font-size: 18px; }
   .wrap { padding-bottom: 86px; }
