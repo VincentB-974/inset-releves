@@ -35,7 +35,7 @@ jobs:
     env:
       PW: ${{ secrets.APK_KEY_PASSWORD }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - name: Vérifier le mot de passe de la clé
         run: |
@@ -61,11 +61,11 @@ jobs:
             git push
           fi
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
           node-version: 22
 
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: 21
@@ -105,7 +105,17 @@ jobs:
 
       - name: Compiler
         working-directory: android
-        run: ./gradlew assembleRelease --no-daemon
+        run: |
+          echo "::notice title=Versions::Capacitor $(node -p "require('../node_modules/@capacitor/android/package.json').version"), $(java -version 2>&1 | head -1)"
+          build() { ./gradlew assembleRelease --no-daemon 2>&1 | tee gradle.log; return ${PIPESTATUS[0]}; }
+          # Une seconde tentative absorbe les coupures réseau passagères (téléchargements Gradle / Maven)
+          build || { echo "Nouvel essai dans 30 s…"; sleep 30; build; } && exit 0
+          # Échec : on publie l'erreur Gradle en annotation, lisible sans se connecter
+          msg=$(grep -A15 "What went wrong" gradle.log | head -40)
+          [ -z "$msg" ] && msg=$(grep -iE "error|exception" gradle.log | tail -20)
+          msg=$(printf '%s' "$msg" | sed ':a;N;$!ba;s/%/%25/g;s/\r//g;s/\n/%0A/g')
+          echo "::error title=Erreur de compilation Android::$msg"
+          exit 1
 
       - name: Signer l'APK
         run: |
