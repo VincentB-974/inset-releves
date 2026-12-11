@@ -1,6 +1,6 @@
 {
   "name": "inset-releves",
-  "version": "1.4.0",
+  "version": "1.5.0",
   "private": true,
   "description": "INSET Relevés — appli Android (Capacitor) fabriquée par GitHub Actions",
   "dependencies": {

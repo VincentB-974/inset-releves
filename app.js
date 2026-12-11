@@ -406,7 +406,7 @@ function leave() { if (app.cleanup) { app.cleanup(); app.cleanup = null; } close
 /* --- Accueil : liste des affaires --- */
 async function showHome() {
   leave();
-  setBar('Relevés photo sur plan — v1.4.0', null);
+  setBar('Relevés photo sur plan — v1.5.0', null);
   const projects = (await DB.all('projects')).sort((a, b) => b.createdAt - a.createdAt);
   const list = h('div', { class: 'wrap' }, h('h2', {}, 'Affaires'));
   if (!projects.length) list.append(h('div', { class: 'empty' }, h('div', { style: 'font-size:46px' }, '📐'), h('p', {}, 'Aucune affaire pour l’instant.'), h('p', { class: 'muted' }, 'Créez une affaire, importez le plan PDF de l’architecte, puis touchez les pièces pour faire vos photos.')));
@@ -937,7 +937,11 @@ async function buildPdf(project, data) {
   const font = await out.embedFont(StandardFonts.Helvetica);
   const bold = await out.embedFont(StandardFonts.HelveticaBold);
   const srcCache = new Map();
-  const navy = hexRgb(COLORS.navy), orange = hexRgb(COLORS.orange), white = rgb(1, 1, 1), grey = rgb(0.36, 0.42, 0.5);
+  // Thème INSET : encre noire, jaune INSET, gris chaud ; logo en tête de chaque fiche
+  const ink = hexRgb(UI.ink), yellow = hexRgb(UI.yellow), yellowDark = hexRgb('#F5D400'), yellowTint = hexRgb('#FFF9CC'),
+    white = rgb(1, 1, 1), grey = hexRgb(UI.gray);
+  let logo = null;
+  try { logo = await out.embedPng(await (await fetch('logo-inset.png')).arrayBuffer()); } catch (e) { console.warn('logo', e); }
 
   // 1) Plans annotés
   for (const { level, points } of data) {
@@ -972,11 +976,23 @@ async function buildPdf(project, data) {
   // 2) Fiches par point (A4 portrait)
   const W = 595.28, H = 841.89, M = 40;
   const header = (pg, title, sub) => {
-    pg.drawRectangle({ x: 0, y: H - 70, width: W, height: 70, color: navy });
-    pg.drawRectangle({ x: 0, y: H - 74, width: W, height: 4, color: orange });
-    pg.drawText(winAnsi(title).slice(0, 80), { x: M, y: H - 38, size: 17, font: bold, color: white });
-    pg.drawText(winAnsi(sub).slice(0, 110), { x: M, y: H - 58, size: 10.5, font, color: rgb(0.79, 0.84, 0.92) });
-    pg.drawText('BET INSET', { x: M, y: 22, size: 9, font: bold, color: grey });
+    let tx = M;
+    if (logo) {
+      const lh = 34, lw = (logo.width / logo.height) * lh;
+      pg.drawImage(logo, { x: M, y: H - 26 - lh, width: lw, height: lh });
+      tx = M + lw + 16;
+    }
+    const maxW = W - M - tx;
+    const fit = (t, f, s) => { // coupe le texte trop long et termine par « ... »
+      t = winAnsi(t); if (f.widthOfTextAtSize(t, s) <= maxW) return t;
+      while (t.length > 1 && f.widthOfTextAtSize(t + '...', s) > maxW) t = t.slice(0, -1);
+      return t.trimEnd() + '...';
+    };
+    pg.drawText(fit(title, bold, 15), { x: tx, y: H - 42, size: 15, font: bold, color: ink });
+    pg.drawText(fit(sub, font, 9.5), { x: tx, y: H - 57, size: 9.5, font, color: grey });
+    pg.drawRectangle({ x: M, y: H - 74, width: W - 2 * M, height: 3, color: yellow });
+    pg.drawRectangle({ x: M, y: 34, width: W - 2 * M, height: 0.6, color: rgb(0.87, 0.86, 0.81) });
+    pg.drawText('BET INSET', { x: M, y: 22, size: 9, font: bold, color: ink });
     pg.drawText(winAnsi(project.name).slice(0, 70), { x: W - M - font.widthOfTextAtSize(winAnsi(project.name).slice(0, 70), 9), y: 22, size: 9, font, color: grey });
   };
   for (const { level, points } of data) {
@@ -987,9 +1003,9 @@ async function buildPdf(project, data) {
       if (p.note) {
         const lines = wrap(p.note, font, 11, W - 2 * M - 20);
         const bh = lines.length * 15 + 16;
-        pg.drawRectangle({ x: M, y: yy - bh, width: W - 2 * M, height: bh, color: rgb(1, 0.957, 0.925) });
-        pg.drawRectangle({ x: M, y: yy - bh, width: 4, height: bh, color: orange });
-        lines.forEach((ln, i) => pg.drawText(ln, { x: M + 14, y: yy - 20 - i * 15, size: 11, font, color: rgb(0.1, 0.14, 0.2) }));
+        pg.drawRectangle({ x: M, y: yy - bh, width: W - 2 * M, height: bh, color: yellowTint });
+        pg.drawRectangle({ x: M, y: yy - bh, width: 4, height: bh, color: yellowDark });
+        lines.forEach((ln, i) => pg.drawText(ln, { x: M + 14, y: yy - 20 - i * 15, size: 11, font, color: ink }));
         yy -= bh + 16;
       }
       const photos = p.media.filter((m) => m.kind === 'photo');

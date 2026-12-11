@@ -1,6 +1,6 @@
 /* Service worker : met l'application en cache pour un fonctionnement 100 % hors ligne.
  * Changer VERSION à chaque mise à jour des fichiers pour forcer le rafraîchissement. */
-const VERSION = 'inset-releves-v1.4.0';
+const VERSION = 'inset-releves-v1.5.0';
 const FILES = [
   './', 'index.html', 'app.js', 'style.css', 'manifest.webmanifest',
   'icon-192.png', 'icon-512.png', 'logo-inset.png',
