@@ -1,0 +1,128 @@
+# Fabrique l'appli Android (APK) d'INSET Relevés et la publie dans « Releases ».
+# Se lance tout seul à chaque mise à jour de l'appli, ou à la main : onglet Actions → « Appli Android » → Run workflow.
+#
+# Prérequis (une seule fois) : un secret GitHub nommé APK_KEY_PASSWORD
+# (Settings → Secrets and variables → Actions → New repository secret).
+# Il protège la clé de signature : toutes les versions de l'APK sont signées avec la même clé,
+# ce qui permet d'installer les mises à jour par-dessus sans perdre les affaires du téléphone.
+name: Appli Android
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'index.html'
+      - 'app.js'
+      - 'style.css'
+      - 'lib/**'
+      - 'icon-512.png'
+      - 'package.json'
+      - 'capacitor.config.json'
+      - '.github/workflows/android.yml'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: android-apk
+  cancel-in-progress: false
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    env:
+      PW: ${{ secrets.APK_KEY_PASSWORD }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Vérifier le mot de passe de la clé
+        run: |
+          if [ -z "$PW" ]; then
+            echo "::error::Il manque le secret APK_KEY_PASSWORD (Settings → Secrets and variables → Actions → New repository secret)."
+            exit 1
+          fi
+
+      - name: Clé de signature (créée au premier passage, puis réutilisée)
+        run: |
+          if [ -f signing/inset-releves.jks.enc ]; then
+            openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -in signing/inset-releves.jks.enc -out key.jks -pass env:PW \
+              || { echo "::error::Impossible d'ouvrir la clé : le secret APK_KEY_PASSWORD n'est pas le bon mot de passe."; exit 1; }
+          else
+            keytool -genkeypair -keystore key.jks -alias inset -keyalg RSA -keysize 2048 -validity 10000 \
+              -storepass "$PW" -keypass "$PW" -dname "CN=INSET Releves, O=BET INSET, C=RE"
+            mkdir -p signing
+            openssl enc -aes-256-cbc -pbkdf2 -iter 200000 -salt -in key.jks -out signing/inset-releves.jks.enc -pass env:PW
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add signing/inset-releves.jks.enc
+            git commit -m "Clé de signature Android (chiffrée) [skip ci]"
+            git push
+          fi
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Installer Capacitor
+        run: npm install --no-audit --no-fund
+
+      - name: Préparer les fichiers de l'appli
+        run: |
+          rm -rf www && mkdir www
+          cp index.html app.js style.css manifest.webmanifest icon.svg icon-192.png icon-512.png www/
+          cp -r lib www/
+
+      - name: Créer le projet Android
+        run: npx cap add android
+
+      - name: Permissions, numéro de version et icône
+        run: |
+          VER=$(node -p "require('./package.json').version")
+          M=android/app/src/main/AndroidManifest.xml
+          sed -i 's#</manifest>#    <uses-permission android:name="android.permission.CAMERA" />\n    <uses-permission android:name="android.permission.RECORD_AUDIO" />\n    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />\n    <uses-feature android:name="android.hardware.camera" android:required="false" />\n</manifest>#' $M
+          G=android/app/build.gradle
+          sed -i "s/versionCode [0-9]\+/versionCode ${{ github.run_number }}/" $G
+          sed -i "s/versionName \"[^\"]*\"/versionName \"$VER\"/" $G
+          grep -n "versionCode\|versionName" $G
+          grep -n "permission\|uses-feature" $M
+          # Icône provisoire : on remplace celles de Capacitor par icon-512.png
+          rm -rf android/app/src/main/res/mipmap-anydpi-v26
+          for d in android/app/src/main/res/mipmap-*dpi; do
+            cp icon-512.png "$d/ic_launcher.png"
+            cp icon-512.png "$d/ic_launcher_round.png"
+          done
+          echo "VER=$VER" >> "$GITHUB_ENV"
+
+      - name: Copier l'appli dans le projet Android
+        run: npx cap sync android
+
+      - name: Compiler
+        working-directory: android
+        run: ./gradlew assembleRelease --no-daemon
+
+      - name: Signer l'APK
+        run: |
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          "$BT/zipalign" -p -f 4 android/app/build/outputs/apk/release/app-release-unsigned.apk aligned.apk
+          "$BT/apksigner" sign --ks key.jks --ks-key-alias inset --ks-pass env:PW --key-pass env:PW \
+            --out "INSET-Releves-$VER.apk" aligned.apk
+          "$BT/apksigner" verify "INSET-Releves-$VER.apk"
+          rm -f key.jks
+
+      - name: Publier dans Releases
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: apk-v${{ env.VER }}-${{ github.run_number }}
+          name: INSET Relevés ${{ env.VER }} — Android (n° ${{ github.run_number }})
+          make_latest: true
+          files: INSET-Releves-${{ env.VER }}.apk
+          body: |
+            Appli Android d'INSET Relevés, version ${{ env.VER }}.
+            Sur le téléphone : touchez le fichier .apk ci-dessous, puis « Installer ».
+            Une nouvelle version s'installe par-dessus l'ancienne : les affaires sont conservées.

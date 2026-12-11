@@ -13,6 +13,10 @@ const TYPES = {
   video: { label: 'Vidéo', short: 'Vidéo', color: COLORS.orange, ic: '🎥' },
 };
 
+/* Appli Android (APK fabriquée avec Capacitor) : partage et retour passent par les modules natifs. */
+const NATIVE = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
+const NativePlugins = NATIVE ? window.Capacitor.Plugins : {};
+
 /* ---------- Utilitaires ---------- */
 const $ = (s, r = document) => r.querySelector(s);
 function h(tag, attrs = {}, ...kids) {
@@ -400,7 +404,7 @@ function leave() { if (app.cleanup) { app.cleanup(); app.cleanup = null; } close
 /* --- Accueil : liste des affaires --- */
 async function showHome() {
   leave();
-  setBar('Relevés photo sur plan', null);
+  setBar('Relevés photo sur plan — v1.2.0', null);
   const projects = (await DB.all('projects')).sort((a, b) => b.createdAt - a.createdAt);
   const list = h('div', { class: 'wrap' }, h('h2', {}, 'Affaires'));
   if (!projects.length) list.append(h('div', { class: 'empty' }, h('div', { style: 'font-size:46px' }, '📐'), h('p', {}, 'Aucune affaire pour l’instant.'), h('p', { class: 'muted' }, 'Créez une affaire, importez le plan PDF de l’architecte, puis touchez les pièces pour faire vos photos.')));
@@ -879,7 +883,14 @@ async function showPlan(levelId) {
     });
   };
   Compass.subs.add(compassSub);
-  const onResize = () => apply();
+  // Rotation du téléphone / changement de taille : on garde le même endroit du plan au centre de l'écran
+  let lastW = viewport.clientWidth, lastH = viewport.clientHeight;
+  const onResize = () => {
+    const w = viewport.clientWidth, h2 = viewport.clientHeight;
+    V.x += (w - lastW) / 2; V.y += (h2 - lastH) / 2;
+    lastW = w; lastH = h2;
+    apply();
+  };
   window.addEventListener('resize', onResize);
   app.cleanup = () => { Compass.subs.delete(compassSub); window.removeEventListener('resize', onResize); };
 
@@ -1057,12 +1068,44 @@ async function exportProject(project) {
   }
 }
 async function share(f) {
+  if (NATIVE) return nativeShare(f);
   try {
     if (navigator.canShare && navigator.canShare({ files: [f] })) await navigator.share({ files: [f], title: f.name });
     else download(f);
   } catch (e) { if (e.name !== 'AbortError') { toast('Partage impossible, téléchargement à la place'); download(f); } }
 }
+/* Appli Android : la WebView ne sait ni partager un fichier ni télécharger un lien blob.
+ * On écrit le fichier dans le cache de l'appli (par morceaux, pour les gros ZIP avec vidéos),
+ * puis on ouvre le menu de partage Android (Drive, Gmail, Fichiers…). */
+const blobToBase64 = (b) => new Promise((res, rej) => {
+  const r = new FileReader();
+  r.onload = () => res(String(r.result).split(',')[1] || '');
+  r.onerror = () => rej(r.error);
+  r.readAsDataURL(b);
+});
+async function nativeShare(f) {
+  const { Filesystem, Share } = NativePlugins;
+  if (!Filesystem || !Share) { toast('Partage indisponible dans cette version de l’appli', 4000); return; }
+  const name = f.name.replace(/[\\/:*?"<>|]/g, '_');
+  const CHUNK = 3 * 1024 * 1024; // multiple de 3 : chaque morceau donne un base64 sans « = » intermédiaire
+  try {
+    toast('Préparation du fichier…', 60000);
+    for (let i = 0; i < f.size || i === 0; i += CHUNK) {
+      const data = await blobToBase64(f.slice(i, i + CHUNK));
+      if (i === 0) await Filesystem.writeFile({ path: name, data, directory: 'CACHE' });
+      else await Filesystem.appendFile({ path: name, data, directory: 'CACHE' });
+      if (f.size === 0) break;
+    }
+    const { uri } = await Filesystem.getUri({ path: name, directory: 'CACHE' });
+    clearTimeout(toastTimer); $('#toast').hidden = true;
+    await Share.share({ title: f.name, dialogTitle: 'Envoyer ' + f.name, files: [uri] });
+  } catch (e) {
+    clearTimeout(toastTimer); $('#toast').hidden = true;
+    if (!/cancel/i.test(String(e && e.message))) { console.error(e); toast('Partage impossible : ' + (e.message || e), 5000); }
+  }
+}
 function download(file) {
+  if (NATIVE) return nativeShare(file);
   const a = h('a', { href: URL.createObjectURL(file), download: file.name });
   document.body.append(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 60000);
@@ -1183,14 +1226,33 @@ async function doRestore(zip, meta, mode) {
   }
 }
 
+/* Bouton « retour » d'Android : ferme ce qui est ouvert, sinon revient à l'écran précédent,
+ * et seulement à l'accueil met l'appli en arrière-plan (au lieu de la quitter d'un coup). */
+function setupNativeBackButton() {
+  const { App } = NativePlugins;
+  if (!App) return;
+  App.addListener('backButton', () => {
+    if (!$('#recorder').hidden) return $('#recCancel').click();
+    if (!$('#lightbox').hidden) return $('#lightbox').click();
+    if (!$('#sheet').hidden) return closeSheet();
+    const back = $('#backBtn');
+    if (!back.hidden && back.onclick) return back.onclick();
+    App.minimizeApp();
+  });
+}
+
 /* ---------- Démarrage ---------- */
 (async function start() {
   try {
     await DB.open();
     if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
-    if ('serviceWorker' in navigator && location.protocol !== 'file:') {
+    if (NATIVE) setupNativeBackButton();
+    // Le service worker ne sert qu'à la version web : l'APK contient déjà tous les fichiers.
+    if (!NATIVE && 'serviceWorker' in navigator && location.protocol !== 'file:') {
       const hadController = !!navigator.serviceWorker.controller;
-      navigator.serviceWorker.register('sw.js').catch((e) => console.warn('SW', e));
+      navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' })
+        .then((reg) => { reg.update(); document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') reg.update(); }); })
+        .catch((e) => console.warn('SW', e));
       // Nouvelle version installée : on recharge une fois pour l'utiliser
       navigator.serviceWorker.addEventListener('controllerchange', () => { if (hadController) location.reload(); });
     }

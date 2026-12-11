@@ -1,0 +1,9 @@
+{
+  "appId": "re.inset.releves",
+  "appName": "INSET Relevés",
+  "webDir": "www",
+  "backgroundColor": "#F3F5F9",
+  "android": {
+    "adjustMarginsForEdgeToEdge": "force"
+  }
+}
