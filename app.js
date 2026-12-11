@@ -7,6 +7,8 @@
 pdfjsLib.GlobalWorkerOptions.workerSrc = 'lib/pdf.worker.min.js';
 
 const COLORS = { navy: '#1F3864', blue: '#2E75B6', orange: '#ED7D31', violet: '#5F497A' };
+// Couleurs de l'interface : thème commun des outils INSET (jaune INSET, encre noire, ivoire)
+const UI = { ink: '#111111', yellow: '#FFE500', gray: '#5F5E5A', paper: '#FBFAF6' };
 const TYPES = {
   oriented: { label: 'Photo orientée', short: 'Orientée', color: COLORS.blue, ic: '📷' },
   center: { label: 'Photos depuis le centre', short: 'Centre', color: COLORS.violet, ic: '📸' },
@@ -359,17 +361,17 @@ function makeDial(initial, onChange, screenRot = 0) {
   let angle = initial == null ? 0 : initial; // angle sur le plan
   let touched = false;
   const svg = s('svg', { viewBox: '-100 -100 200 200', class: 'dial' });
-  svg.append(s('circle', { r: 92, fill: '#F3F5F9', stroke: COLORS.navy, 'stroke-width': 4 }));
+  svg.append(s('circle', { r: 92, fill: UI.paper, stroke: UI.ink, 'stroke-width': 3 }));
   for (let i = 0; i < 360; i += 30) {
     const r = (i * Math.PI) / 180;
-    svg.append(s('line', { x1: Math.sin(r) * 80, y1: -Math.cos(r) * 80, x2: Math.sin(r) * 90, y2: -Math.cos(r) * 90, stroke: COLORS.navy, 'stroke-width': i % 90 ? 2 : 4 }));
+    svg.append(s('line', { x1: Math.sin(r) * 80, y1: -Math.cos(r) * 80, x2: Math.sin(r) * 90, y2: -Math.cos(r) * 90, stroke: UI.ink, 'stroke-width': i % 90 ? 2 : 4 }));
   }
-  const t = s('text', { x: 0, y: -62, 'text-anchor': 'middle', 'font-size': 15, fill: COLORS.muted || '#5D6B80', 'font-weight': 700 });
+  const t = s('text', { x: 0, y: -62, 'text-anchor': 'middle', 'font-size': 15, fill: UI.gray, 'font-weight': 700, stroke: '#fff', 'stroke-width': 4, 'paint-order': 'stroke' });
   t.textContent = 'haut du plan';
   const g = s('g');
-  g.append(s('line', { x1: 0, y1: 10, x2: 0, y2: -70, stroke: COLORS.orange, 'stroke-width': 10, 'stroke-linecap': 'round' }));
-  g.append(s('path', { d: 'M -18 -52 L 0 -86 L 18 -52 Z', fill: COLORS.orange }));
-  g.append(s('circle', { r: 12, fill: COLORS.navy }));
+  g.append(s('line', { x1: 0, y1: 10, x2: 0, y2: -70, stroke: UI.ink, 'stroke-width': 10, 'stroke-linecap': 'round' }));
+  g.append(s('path', { d: 'M -18 -52 L 0 -86 L 18 -52 Z', fill: UI.ink }));
+  g.append(s('circle', { r: 13, fill: UI.yellow, stroke: UI.ink, 'stroke-width': 3 }));
   svg.append(g);
   const dg = s('g'); dg.append(t); svg.append(dg);
   const set = (a, fromUser) => {
@@ -404,7 +406,7 @@ function leave() { if (app.cleanup) { app.cleanup(); app.cleanup = null; } close
 /* --- Accueil : liste des affaires --- */
 async function showHome() {
   leave();
-  setBar('Relevés photo sur plan — v1.3.0', null);
+  setBar('Relevés photo sur plan — v1.4.0', null);
   const projects = (await DB.all('projects')).sort((a, b) => b.createdAt - a.createdAt);
   const list = h('div', { class: 'wrap' }, h('h2', {}, 'Affaires'));
   if (!projects.length) list.append(h('div', { class: 'empty' }, h('div', { style: 'font-size:46px' }, '📐'), h('p', {}, 'Aucune affaire pour l’instant.'), h('p', { class: 'muted' }, 'Créez une affaire, importez le plan PDF de l’architecte, puis touchez les pièces pour faire vos photos.')));
@@ -412,7 +414,7 @@ async function showHome() {
     const lv = await DB.by('levels', 'projectId', p.id);
     list.append(h('div', { class: 'card tap', onclick: () => showProject(p.id) },
       h('div', { class: 'grow' }, h('div', { class: 'name' }, p.name), h('div', { class: 'meta' }, `${lv.length} plan${lv.length > 1 ? 's' : ''} · ${p.counter || 0} point${(p.counter || 0) > 1 ? 's' : ''} · créée le ${fmtDate(p.createdAt)}`)),
-      h('div', { style: 'font-size:26px;color:#2E75B6' }, '›')));
+      h('div', { class: 'chev' }, '›')));
   }
   const fab = h('div', { class: 'fab-row' },
     h('button', { class: 'btn navy', onclick: pickBackup }, 'Ouvrir une affaire'),
@@ -565,7 +567,7 @@ async function showPlan(levelId) {
       const hx = Math.sin(a), hy = -Math.cos(a), px = -hy, py = hx, hs = 13 / z;
       g.append(s('path', { d: `M ${tx + hx * hs * 0.6} ${ty + hy * hs * 0.6} L ${tx - hx * hs + px * hs * 0.7} ${ty - hy * hs + py * hs * 0.7} L ${tx - hx * hs - px * hs * 0.7} ${ty - hy * hs - py * hs * 0.7} Z`, fill: color }));
     }
-    g.append(s('circle', { cx: x, cy: y, r: R, fill: color, stroke: highlight ? COLORS.orange : '#fff', 'stroke-width': (highlight ? 5 : 3) / z }));
+    g.append(s('circle', { cx: x, cy: y, r: R, fill: color, stroke: highlight ? UI.yellow : '#fff', 'stroke-width': (highlight ? 6 : 3) / z }));
     if (num != null) {
       const t = s('text', { x, y: y + 5 / z, 'text-anchor': 'middle', 'font-size': 14 / z, 'font-weight': 700, fill: '#fff', 'font-family': 'Calibri, Carlito, sans-serif', transform: `rotate(${-V.rot} ${x} ${y})` });
       t.textContent = num; g.append(t);
@@ -574,7 +576,7 @@ async function showPlan(levelId) {
   function drawOverlay() {
     const g = s('g');
     for (const p of points) marker(g, p.x * k, p.y * k, p.num, TYPES[p.type].color, p.type === 'oriented' ? p.dir : (p.type === 'video' ? p.dir : null), pending && pending.id === p.id);
-    if (pending && !pending.id) marker(g, pending.x * k, pending.y * k, '+', pending.type ? TYPES[pending.type].color : COLORS.navy, pending.type === 'oriented' ? pending.dir : null, true);
+    if (pending && !pending.id) marker(g, pending.x * k, pending.y * k, '+', pending.type ? TYPES[pending.type].color : UI.ink, pending.type === 'oriented' ? pending.dir : null, true);
     // Cap actuel
     const pd = headingToPlan(level);
     if (pd != null && pending && pending.type === 'oriented' && pending.followCompass) { /* déjà affiché par la flèche */ }
